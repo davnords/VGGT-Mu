@@ -158,10 +158,24 @@ def _sampson(F: torch.Tensor, x1: torch.Tensor, x2: torch.Tensor) -> torch.Tenso
     return num / (Fx1[..., :2].square().sum(-1) + Ftx2[..., :2].square().sum(-1)).clamp_min(1e-12)
 
 
-def verify(x1: torch.Tensor, x2: torch.Tensor, valid: torch.Tensor, threshold: torch.Tensor, seed: int = 0) -> torch.Tensor:
+def verify(x1: torch.Tensor, x2: torch.Tensor, valid: torch.Tensor, threshold: torch.Tensor, seed: int = 0,
+           chunk: int = 8) -> torch.Tensor:
     """Inliers (B, M) of the epipolar geometry of B image pairs with matches x1, x2 (B, M, 2) in pixels, padded
     (``valid`` first in each row), by RANSAC with the eight-point method and two least-squares refits.
-    ``threshold`` (B,) in pixels."""
+    ``threshold`` (B,) in pixels. The pairs are verified ``chunk`` at a time from one seeded generator, so the
+    (pairs, RANSAC_ITERATIONS, matches) hypothesis tensors stay bounded on GPUs with little memory: with the
+    full batch in one call they took a single multi-gigabyte allocation and crashed a 16 GB card (issue #3)."""
+    if chunk < 1:
+        raise ValueError(f"chunk must be at least 1, not {chunk}")
+    if not len(x1):
+        return torch.zeros_like(valid)
+    gen = torch.Generator(x1.device).manual_seed(seed)
+    return torch.cat([_verify_batch(x1[i:i + chunk], x2[i:i + chunk], valid[i:i + chunk], threshold[i:i + chunk], gen)
+                      for i in range(0, len(x1), chunk)])
+
+
+def _verify_batch(x1: torch.Tensor, x2: torch.Tensor, valid: torch.Tensor, threshold: torch.Tensor,
+                  gen: torch.Generator) -> torch.Tensor:
     n = valid.sum(1)
     w = valid.float()[..., None]
     center = [(x * w).sum(1) / n[:, None].clamp_min(1) for x in (x1, x2)]
@@ -169,7 +183,6 @@ def verify(x1: torch.Tensor, x2: torch.Tensor, valid: torch.Tensor, threshold: t
     y1, y2 = ((x - c[:, None]) / s[:, None, None].clamp_min(1e-9) for x, c, s in zip((x1, x2), center, spread))
     thr = (threshold / (0.5 * (spread[0] + spread[1])).clamp_min(1e-9)).square()[:, None]  # normalized units
 
-    gen = torch.Generator(x1.device).manual_seed(seed)
     sample = (torch.rand(len(x1), RANSAC_ITERATIONS, 8, generator=gen, device=x1.device) * n[:, None, None]).long()
     take = lambda y: torch.gather(y[:, None].expand(-1, RANSAC_ITERATIONS, -1, -1), 2, sample[..., None].expand(-1, -1, -1, 2))
     F = _eight_point(take(y1), take(y2), torch.ones_like(sample, dtype=torch.float))
