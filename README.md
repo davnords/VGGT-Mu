@@ -3,6 +3,7 @@
 
 <a href="https://arxiv.org/abs/2611.36151"><img src="https://img.shields.io/badge/arXiv-2611.36151-b31b1b" alt="arXiv"></a>
 <a href="https://www.davnords.com/vggt-mu"><img src="https://img.shields.io/badge/Project_Page-green" alt="Project Page"></a>
+<a href="https://pypi.org/project/vggtmu/"><img src="https://img.shields.io/pypi/v/vggtmu" alt="PyPI"></a>
 
 [Ludvig Dillén*](https://scholar.google.com/citations?user=vaOyn1AAAAAJ), [David Nordström*](https://scholar.google.com/citations?user=-vJPE04AAAAJ), [Xinyue Zhang](https://scholar.google.com/citations?user=WvixLxcAAAAJ), [Yaroslava Lochman](https://scholar.google.com/citations?user=elZV2kYAAAAJ), [Janne Heikkilä](https://scholar.google.com/citations?user=SCR4RY8AAAAJ), [Fredrik Kahl](https://scholar.google.com/citations?user=P_w6UgMAAAAJ), [Viktor Larsson](https://scholar.google.com/citations?user=vHeD0TYAAAAJ)
 </div>
