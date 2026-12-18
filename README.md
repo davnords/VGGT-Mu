@@ -62,7 +62,7 @@ The steps are Keystone's: LoMa matches, RANSAC verification, then rounds of tria
 With the last two switched off, ETH3D gives 81.3 / 92.8 / 95.5, close to Keystone's own refinement of the same inputs (81.9 / 93.0 / 95.6).
 </details>
 
-For 1,000 frames or more, the global attention is sparse by default ([ASAP-3R](https://asap3r.github.io)). At 1,000 frames `predict` is 2× faster, at 2,291 frames 2.5×, with pose AUC within 0.6 of dense on Cambridge. It needs Triton, which comes with PyTorch on Linux.
+For 1,000 frames or more, the global attention is sparse by default ([ASAP-3R](https://asap3r.github.io)). At 1,000 frames `predict` is 2× faster, at 2,291 frames 2.5×, with pose AUC within 0.6 of dense on Cambridge.
 ```python
 from vggtmu import SparseAttention
 
