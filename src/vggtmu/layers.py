@@ -4,6 +4,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .sparse import sparse_attention
+
 
 class LinearKMaskedBias(nn.Linear):
     """QKV projection whose key bias is masked out (DINOv3)."""
@@ -32,6 +34,7 @@ class Attention(nn.Module):
         head_dim = dim // num_heads
         self.q_norm = nn.LayerNorm(head_dim) if qk_norm else None
         self.k_norm = nn.LayerNorm(head_dim) if qk_norm else None
+        self.sparse = None  # (tokens per frame, key budget, seed) while the trunk runs sparse global attention
 
     def heads(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None = None) -> tuple[torch.Tensor, ...]:
         B, N, C = x.shape
@@ -47,7 +50,10 @@ class Attention(nn.Module):
 
     def forward(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None = None) -> torch.Tensor:
         B, N, C = x.shape
-        x = F.scaled_dot_product_attention(*self.heads(x, rope))
+        if self.sparse is not None:
+            x = sparse_attention(*self.heads(x, rope), *self.sparse)
+        else:
+            x = F.scaled_dot_product_attention(*self.heads(x, rope))
         return self.proj(x.transpose(1, 2).reshape(B, N, C))
 
     def query(self, x: torch.Tensor, kv: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:

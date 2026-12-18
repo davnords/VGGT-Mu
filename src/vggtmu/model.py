@@ -9,6 +9,8 @@ from .geometry import encoding_to_camera
 from .heads import CameraHead, RelCameraHead, ScaleHead
 from .layers import GatedBlock, RopeEmbedding
 from .solver import Solver, solve
+from .sparse import SparseAttention
+from .sparse.attention import SEED
 
 WEIGHTS_URL = "https://github.com/davnords/storage/releases/download/vggtmu-v1.0/vggtmu.pt"
 MEAN = (0.485, 0.456, 0.406)
@@ -69,6 +71,8 @@ class VGGTMu(nn.Module):
         self.feature_projectors = None  # set by the trainer
         self.register_buffer("mean", torch.tensor(MEAN).view(1, 1, 3, 1, 1), persistent=False)
         self.register_buffer("std", torch.tensor(STD).view(1, 1, 3, 1, 1), persistent=False)
+        # Sparse global attention (ASAP-3R) for inputs of 1,000 frames or more on a GPU. None: always dense.
+        self.sparse_attention: SparseAttention | None = SparseAttention()
 
     @classmethod
     def from_pretrained(cls, weights: str | None = None) -> "VGGTMu":
@@ -110,16 +114,22 @@ class VGGTMu(nn.Module):
         ts = torch.linspace(0, 1, steps).tolist() + [1.0]
         n = self.cfg.num_feature_layers
         keep = [round((j + 1) / n * (steps - 1)) for j in range(n)]
+        sparse = self.sparse_attention
+        sparse = sparse if sparse is not None and not self.training and sparse.applies(images) else None
         feats = {}
-        for i in range(steps):
-            t = x.new_tensor([[ts[i], ts[i + 1]]])
-            frame = self.frame_block(x, t, rope)
-            g = frame.reshape(B, N * P, C)
-            if kv is not None:
-                kv.append(self.global_block.kv(g))
-            x = self.global_block(g, t).reshape(B * N, P, C)
-            if i in keep:
-                feats[i] = torch.cat([frame, x], dim=-1).reshape(B, N, P, 2 * C)
+        try:
+            for i in range(steps):
+                t = x.new_tensor([[ts[i], ts[i + 1]]])
+                frame = self.frame_block(x, t, rope)
+                g = frame.reshape(B, N * P, C)
+                if kv is not None:
+                    kv.append(self.global_block.kv(g))
+                self.global_block.attn.sparse = (P, sparse.budget, SEED + i) if sparse is not None else None
+                x = self.global_block(g, t).reshape(B * N, P, C)
+                if i in keep:
+                    feats[i] = torch.cat([frame, x], dim=-1).reshape(B, N, P, 2 * C)
+        finally:
+            self.global_block.attn.sparse = None
         return [feats[i] for i in keep]
 
     def forward(

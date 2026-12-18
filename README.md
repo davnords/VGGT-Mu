@@ -29,6 +29,14 @@ out["scale"]       # (1,) metres per unit of the translations
 ```
 `uv run --extra eval demo.py <folder>` writes the cameras of a folder of images to `cameras.npz`. `predict` uses anisotropic pose averaging by default. Known poses and focal lengths are given with `vggtmu.build_conditioning`; the predicted cameras are then in the frame of the given poses (`Conditioning.to_input_frame`).
 
+For 1,000 frames or more, the global attention is sparse by default ([ASAP-3R](https://asap3r.github.io), please cite it if you use it). At 1,000 frames `predict` is 2× faster, at 2,291 frames 2.5×, with pose AUC within 0.6 of dense on Cambridge. It needs Triton, which comes with PyTorch on Linux.
+```python
+from vggtmu import SparseAttention
+
+model.sparse_attention = None                                           # always dense
+model.sparse_attention = SparseAttention(budget=0.02, min_frames=1000)  # the default: 2% of the keys per query
+```
+
 For a video, `Odometry` tracks frames against cached keyframe blocks and keeps a pose graph with loop closures (`pip install vggtmu[odometry]`):
 ```python
 from vggtmu.odometry import Odometry
@@ -163,4 +171,4 @@ The reconstruction reimplements Keystone. If you use it, please also cite
 ```
 
 ## License
-MIT. The DINOv3 encoder weights are under the [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/).
+MIT. The DINOv3 encoder weights are under the [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/). The sparse attention kernels in `src/vggtmu/sparse/` come from [ASAP-3R](https://github.com/ry-lu/asap3r) (MIT, The ASAP-3R Authors).
